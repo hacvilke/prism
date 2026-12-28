@@ -1,0 +1,44 @@
+# 04_cleanup.prism -- fixing a mesh you did not author
+#
+# assets/messy_gem.obj is a 320-triangle icosphere as a real exporter emits it:
+# every vertex duplicated, a ninth of the faces inside-out, slivers between
+# them, duplicate faces listed twice and a dozen orphan vertices that belong to
+# no face at all. On the left it is rendered as exported -- z-fighting from the
+# duplicate faces, black patches from the inverted ones. On the right, after
+# five passes: a closed, outward-facing, half-size crystal.
+
+canvas 800 420 aa 2 bg #0b0f15
+
+camera at (0, 1.0, 5.0) look (0, 0.02, 0) fov 34
+
+sun dir (-0.55, -1.0, -0.45) color #fff0d8 intensity 0.95
+sun dir (0.85, -0.2, 0.4) color #6a86d8 intensity 0.30
+sun dir (-0.1, 0.5, 0.85) color #ff9f63 intensity 0.30
+
+material gem    color #4a76e0 spec 0.85 shine 110
+material broken color #8a2f38 spec 0.15 shine 10
+material stage  color #171d29 spec 0.08 shine 8
+
+mesh floor = plane(size: 10, segs: 1)
+
+load raw from "assets/messy_gem.obj"
+mesh gem = copy(raw)
+
+print "as exported:"
+stats raw
+
+optimize gem
+  weld(1e-4)
+  dedupe()
+  orient()
+  simplify(0.55)
+  smooth(0)
+
+print "after optimisation:"
+stats gem
+
+place floor  material stage  at (0, -1.02, 0)
+place raw    material broken at (-1.15, 0, 0) rot y 20 scale 0.72
+place gem    material gem    at (1.15, 0, 0) rot y 20 scale 0.72
+
+render "out/04_cleanup.png"

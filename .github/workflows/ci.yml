@@ -1,0 +1,132 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ------------------------------------------------------------------ linux
+  linux:
+    name: linux / gcc
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: compiler version
+        run: gcc --version | head -1
+
+      - name: build
+        run: make -C native
+
+      - name: native checks (pipeline numbers, PNG, key mapping, self-update)
+        run: make -C native check
+
+      - name: unit tests (key mapping, self-update)
+        run: make -C native winkeys updatetest
+
+      - name: drive the real UI through a pty
+        run: make -C native pty
+
+      - name: python reference implementation
+        run: python3 -m unittest discover -s tests
+
+      - name: win32 backend type-checks without a Windows SDK
+        run: make -C native wintest
+
+      - name: unity build still compiles
+        run: make -C native prism_unity
+
+      # The repo is sources only.  If a build step leaves a file behind that is
+      # not ignored, it either belongs in .gitignore or should not be generated
+      # at all - this is the check that keeps "no unnecessary files" honest.
+      - name: no build products left in the tree
+        run: |
+          make -C native clean
+          git status --porcelain
+          test -z "$(git status --porcelain)"
+
+  # ---------------------------------------------------------------- windows
+  windows:
+    name: windows / msvc
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: put MSVC on PATH
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: build with the same script a user runs
+        working-directory: native
+        run: cmd /c build.bat msvc
+
+      - name: check the binary it just produced
+        working-directory: native
+        run: cmd /c build.bat check
+
+      - name: the exe runs and reports its platform
+        shell: cmd
+        run: |
+          native\prism.exe version
+
+      - name: the exe optimises the documented example
+        shell: cmd
+        run: |
+          native\prism.exe run examples\04_cleanup.prism | findstr /C:"gem: 90 verts / 176 tris"
+
+      - name: update check survives having no release to talk to
+        shell: cmd
+        continue-on-error: true
+        run: |
+          native\prism.exe update --check
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prism-windows-x64-msvc
+          path: native/prism.exe
+          retention-days: 7
+          if-no-files-found: error
+
+  # ------------------------------------------------------------------ mingw
+  mingw:
+    name: windows / mingw-w64
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: false
+          install: >-
+            mingw-w64-x86_64-gcc
+            make
+
+      - name: build (static, so the exe needs no DLLs)
+        run: make -C native CC=gcc LDFLAGS=-static prism
+
+      - name: run the checks against the mingw build
+        run: |
+          cd native
+          ./prism.exe version
+          ./prism.exe run ../examples/04_cleanup.prism | grep "gem: 90 verts / 176 tris"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prism-windows-x64-mingw
+          path: native/prism.exe
+          retention-days: 7
+          if-no-files-found: error

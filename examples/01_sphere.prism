@@ -1,0 +1,29 @@
+# 01_sphere.prism -- the smallest interesting PRISM program
+#
+# A UV sphere is cheap to author and ruinously dense: 64x32 segments is
+# 3968 triangles for a shape a sculptor would model with a few hundred.
+# Here it is welded, oriented, collapsed to 12% of its triangles, and rendered.
+
+canvas 640 360 aa 2 bg #12161f
+
+camera at (0, 0.9, 4.5) look (0, 0, 0) fov 34
+
+sun dir (-0.55, -1.0, -0.5) color #fff4e2 intensity 0.85
+sun dir (0.9, -0.15, 0.35) color #6f8fd8 intensity 0.25
+sun dir (-0.1, 0.45, 0.9) color #ffa869 intensity 0.35
+
+material clay color #35c3a4 spec 0.55 shine 46
+
+mesh ball = sphere(radius: 1, segs: 64, rings: 32)
+
+optimize ball
+  weld(1e-5)
+  dedupe()
+  orient()
+  simplify(0.12)
+  smooth(50)
+
+place ball material clay
+
+render "out/01_sphere.png"
+stats ball

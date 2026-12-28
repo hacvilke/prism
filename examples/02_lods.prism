@@ -1,0 +1,46 @@
+# 02_lods.prism -- a level-of-detail ladder
+#
+# One dense torus, five decimation ratios. simplify() is quadric error metric
+# edge collapse: it removes the edges that cost the least visual error, so the
+# silhouette survives long after the polygon count has gone.
+
+canvas 900 300 aa 2 bg #0e1218
+
+camera at (0, 1.5, 9.0) look (0, 0, 0) fov 26
+
+sun dir (-0.5, -1.0, -0.45) color #fff2dd intensity 0.95
+sun dir (0.9, -0.1, 0.4) color #6f8fd8 intensity 0.30
+sun dir (0.0, 0.5, 0.9) color #ffb070 intensity 0.30
+
+material shell color #29b79b spec 0.65 shine 60
+
+mesh base = torus(major: 0.78, minor: 0.30, segs: 96, rings: 48)
+
+optimize base
+  weld(1e-5)
+  orient()
+
+mesh lod100 = copy(base)
+mesh lod50  = copy(base)
+mesh lod20  = copy(base)
+mesh lod08  = copy(base)
+mesh lod03  = copy(base)
+
+optimize lod50 simplify(0.50) smooth(45)
+optimize lod20 simplify(0.20) smooth(45)
+optimize lod08 simplify(0.08) smooth(45)
+optimize lod03 simplify(0.03) smooth(45)
+
+place lod100 material shell at (-4.10, 0, 0) rot x 82 rot y -24 scale 0.80
+place lod50  material shell at (-2.05, 0, 0) rot x 82 rot y -12 scale 0.80
+place lod20  material shell at (0, 0, 0)      rot x 82              scale 0.80
+place lod08  material shell at (2.05, 0, 0)   rot x 82 rot y 12  scale 0.80
+place lod03  material shell at (4.10, 0, 0)   rot x 82 rot y 24  scale 0.80
+
+render "out/02_lods.png"
+
+stats lod100
+stats lod50
+stats lod20
+stats lod08
+stats lod03

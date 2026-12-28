@@ -1,0 +1,212 @@
+name: release
+
+# Cut a release by pushing a tag:   git tag v1.0.1 && git push origin v1.0.1
+# Or run this workflow by hand with the tag as the input (it must already exist).
+#
+# Every job builds from the same commit, stamps the version into the binary, and
+# proves the binary works by running it.  Only the publish job touches the
+# release, and it uploads nothing but the finished executables - the repository
+# stays source-only.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'existing tag to publish, e.g. v1.0.1'
+        required: true
+
+permissions:
+  contents: write     # create the release
+  actions: write      # prune old build artifacts afterwards
+
+env:
+  PRISM_TAG: ${{ github.event.inputs.tag || github.ref_name }}
+
+jobs:
+  # ------------------------------------------------------------ windows msvc
+  windows-msvc:
+    name: windows x64 (MSVC, static CRT)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: stamp the version from the tag
+        shell: bash
+        run: printf '#define PRISM_VERSION "%s"\n' "${PRISM_TAG#v}" > native/version.h
+
+      - name: put MSVC on PATH
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: build
+        run: cmd /c build.bat msvc
+        working-directory: native
+
+      - name: the binary reports the tag it was built from
+        shell: bash
+        run: |
+          native/prism.exe version
+          native/prism.exe version | grep -q "${PRISM_TAG#v}" || {
+            echo "version stamp did not make it into the exe"; exit 1; }
+
+      - name: it optimises the documented example
+        shell: bash
+        run: |
+          native/prism.exe run examples/04_cleanup.prism | grep "gem: 90 verts / 176 tris"
+
+      - name: it has no dynamic CRT dependency
+        shell: bash
+        run: |
+          # /MT was used, so vcruntime140.dll must not be imported.  dumpbin is
+          # on PATH thanks to msvc-dev-cmd.
+          dumpbin //DEPENDENTS native/prism.exe
+          ! dumpbin //DEPENDENTS native/prism.exe | grep -i "vcruntime"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prism-windows-x64
+          path: native/prism.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  # ----------------------------------------------------------- windows mingw
+  windows-mingw:
+    name: windows x64 (mingw-w64, static)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: false
+          install: >-
+            mingw-w64-x86_64-gcc
+            make
+
+      - name: stamp the version from the tag
+        run: printf '#define PRISM_VERSION "%s"\n' "${PRISM_TAG#v}" > native/version.h
+
+      - name: build
+        run: make -C native CC=gcc LDFLAGS=-static prism
+
+      - name: run it
+        run: |
+          cd native
+          ./prism.exe version | grep -q "${PRISM_TAG#v}"
+          ./prism.exe run ../examples/04_cleanup.prism | grep "gem: 90 verts / 176 tris"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prism-windows-x64-mingw
+          path: native/prism.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  # ------------------------------------------------------------------ linux
+  linux:
+    name: linux (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: x64
+            asset: prism-linux-x64
+            cc: gcc
+            extra: ''
+          - name: aarch64
+            asset: prism-linux-aarch64
+            cc: aarch64-linux-gnu-gcc
+            extra: aarch64-linux-gnu-
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: cross compiler for aarch64
+        if: matrix.extra != ''
+        run: sudo apt-get update && sudo apt-get install -y gcc-aarch64-linux-gnu
+
+      - name: stamp the version from the tag
+        run: printf '#define PRISM_VERSION "%s"\n' "${PRISM_TAG#v}" > native/version.h
+
+      - name: build
+        run: make -C native CC=${{ matrix.cc }} LDFLAGS=-static
+
+      - name: run it (native target only - the aarch64 build is exercised below)
+        if: matrix.name == 'x64'
+        run: |
+          native/prism version | grep -q "${PRISM_TAG#v}"
+          native/prism run examples/04_cleanup.prism | grep "gem: 90 verts / 176 tris"
+
+      - name: the aarch64 binary is really aarch64 and statically linked
+        if: matrix.name == 'aarch64'
+        run: |
+          file native/prism | tee /tmp/file.txt
+          grep -q "ARM aarch64" /tmp/file.txt
+          grep -qi "statically linked" /tmp/file.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: native/prism
+          if-no-files-found: error
+          retention-days: 7
+
+  # ---------------------------------------------------------------- publish
+  publish:
+    name: publish the release
+    needs: [windows-msvc, windows-mingw, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+
+      - name: give every asset the name `prism update` looks for
+        run: |
+          set -eu
+          mkdir -p out
+          cp dist/prism-windows-x64/prism.exe         out/prism-windows-x64.exe
+          cp dist/prism-windows-x64-mingw/prism.exe   out/prism-windows-x64-mingw.exe
+          cp dist/prism-linux-x64/prism               out/prism-linux-x64
+          cp dist/prism-linux-aarch64/prism           out/prism-linux-aarch64
+          chmod +x out/*
+          file out/* | sed 's/^/  /'
+          ls -l out
+
+      - name: create the release and attach only the executables
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          gh release create "$PRISM_TAG" out/* \
+            --title "PRISM ${PRISM_TAG#v}" \
+            --target "$GITHUB_SHA" \
+            --generate-notes \
+            --latest
+          gh release view "$PRISM_TAG" --json assets --jq '.assets[].name'
+
+      # Binaries and zip archives from old runs are not worth keeping around;
+      # the release is the permanent copy of every build worth having.
+      - name: prune build artifacts older than two weeks
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          cutoff=$(date -u -d '14 days ago' +%Y-%m-%dT%H:%M:%SZ)
+          gh api "repos/${{ github.repository }}/actions/artifacts?per_page=100" \
+            --jq ".artifacts[] | select(.created_at < \"$cutoff\") | .id" \
+          | while read -r id; do
+              [ -n "$id" ] || continue
+              echo "deleting artifact $id"
+              gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/$id"
+            done
