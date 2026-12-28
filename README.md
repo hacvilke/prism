@@ -28,8 +28,12 @@ downloaded or replaced without you running `prism update`.
 One job, done in one file: build geometry, throw away the triangles that don't
 affect the picture, place what's left, and write a PNG.
 
-**[▚ index.html](index.html)** is the one-page tour — the language, the
-optimiser, the terminal, all with real output.
+**[▚ Live site](https://hacvilke.github.io/prism/)** — the one-page tour, the
+[terminal UI tour](https://hacvilke.github.io/prism/tui.html), the
+[gallery](https://hacvilke.github.io/prism/gallery.html) and the
+[docs](https://hacvilke.github.io/prism/docs/), all served from this repo.
+The same files are in the repository (`index.html`, `tui.html`, `gallery.html`)
+and work offline — every image is inlined, nothing is fetched.
 
 ```
 canvas 640 360 aa 2 bg #10141c

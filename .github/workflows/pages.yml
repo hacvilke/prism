@@ -1,0 +1,79 @@
+name: pages
+
+# Publishes the static site to https://hacvilke.github.io/prism/
+#
+# The pages themselves are self-contained HTML (inline CSS, images as data
+# URIs); tools/build_pages.py only collects them into _site/ and renders the
+# markdown docs to styled HTML, because GitHub Pages serves .md as plain text.
+# Nothing is built from the C sources here - the site has no build step beyond
+# that script, and it takes seconds.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'index.html'
+      - 'tui.html'
+      - 'gallery.html'
+      - 'shots/**'
+      - 'docs/**'
+      - 'native/WINDOWS.md'
+      - 'README.md'
+      - 'tools/build_pages.py'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: build _site
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: render
+        run: |
+          python3 -m pip install --quiet markdown
+          python3 tools/build_pages.py
+
+      - name: every page it is supposed to publish is there
+        run: |
+          set -eu
+          for f in index.html tui.html gallery.html docs/index.html docs/LANGUAGE.html \
+                   docs/WINDOWS.html docs/UPDATING.html shots/01_editor.png; do
+            test -s "_site/$f" || { echo "missing _site/$f"; exit 1; }
+          done
+          # no page may still link to a .md file: Pages would serve it as text
+          if grep -rl 'href="[^"]*\.md"' _site --include=*.html; then
+            echo "unrewritten .md link above"; exit 1
+          fi
+          du -sh _site
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    name: deploy
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -37,3 +37,6 @@ __pycache__/
 # tool caches and downloaded SDKs (the NDK lives here, gigabytes)
 .cache/
 .local/
+
+# the GitHub Pages build output
+_site/
