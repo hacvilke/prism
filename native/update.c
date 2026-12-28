@@ -499,6 +499,15 @@ int update_check(int quiet)
         return 1;
     }
     update_cache_write(rel.tag);
+    {   /* timestamp of the last successful check: update_spawn_check() uses it to
+           keep the once-a-day promise without needing stat() */
+        char stamp[600];
+        FILE *sf;
+        if (cache_path(stamp, sizeof stamp, "checked")) {
+            sf = fopen(stamp, "wb");
+            if (sf) { fprintf(sf, "%ld\n", (long)time(NULL)); fclose(sf); }
+        }
+    }
     if (!quiet) {
         int c = update_version_cmp(rel.version, PRISM_VERSION);
         if (c > 0)
@@ -607,9 +616,24 @@ int update_install(int force)
 
 void update_spawn_check(void)
 {
-    char self[700], cmd[UPDATE_CMD_MAX];
+    char self[700], cmd[UPDATE_CMD_MAX], stamp[600];
     if (getenv("PRISM_NO_UPDATE")) return;        /* explicit opt-out */
     if (!exe_path(self, sizeof self)) return;
+    if (cache_path(stamp, sizeof stamp, "checked")) {
+        FILE *sf = fopen(stamp, "rb");
+        if (sf) {
+            long last = 0;
+            if (fscanf(sf, "%ld", &last) == 1) {
+                fclose(sf);
+                /* once a day is plenty: releases are not that fast, and nobody
+                   wants their editor phoning home on every launch */
+                if (last > 0 && (long)time(NULL) - last < 86400 && last <= (long)time(NULL) + 60)
+                    return;
+            } else {
+                fclose(sf);
+            }
+        }
+    }
 #if defined(_WIN32)
     snprintf(cmd, sizeof cmd, "start /b \"\" \"%s\" update --check --quiet >nul 2>&1", self);
 #else

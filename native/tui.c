@@ -16,6 +16,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* The newest release tag the background check has seen, or NULL.  Read once at
+   startup from the cache directory: the UI thread never touches the network. */
+static const char *g_upd;
+
 /* ------------------------------------------------------------------ colour */
 #define RGB(r, g, b) ((uint32_t)(((uint32_t)(r) << 16) | ((uint32_t)(g) << 8) | (uint32_t)(b)))
 enum { A_BOLD = 1, A_DIM = 2, A_REV = 4, A_UL = 8 };
@@ -492,6 +496,7 @@ static struct Tui {
     int    cmd_active, cmd_len;
     char   cmd[220];
     int    want_quit;
+    int    want_update;      /* U: quit, install the newer release, say so */
     int    mouse_down;
     int    drag_x, drag_y;
     int    follow;
@@ -1402,13 +1407,21 @@ static void draw_status(int logh)
         }
         put_str(2, y, S->w - 2, hint, TH.dim, TH.panel_hi, 0);
         char dim[32];
+        int dw;
         snprintf(dim, sizeof dim, "%dx%d ", S->w, S->h);
-        if (S->w > strcols(dim) + 12)
+        dw = strcols(dim);
+        if (g_upd && S->w > dw + strcols(g_upd) + 8) {
+            char badge[40];
+            snprintf(badge, sizeof badge, " \xe2\x86\x91%s", g_upd);
+            put_right(S->w - 1 - dw, y, badge, TH.accent, TH.panel_hi, A_BOLD);
+        }
+        if (S->w > dw + 12)
             put_right(S->w - 1, y, dim, TH.faint, TH.panel_hi, 0);
         return;
     }
     switch (T.tab) {
-    case TAB_EDITOR: hint = "1-6 views   space play   \xe2\x86\x90\xe2\x86\x92 step   e edit   x panes"; break;
+    case TAB_EDITOR: hint = g_upd ? "1-6 views   space play   e edit   x panes   U update"
+                                  : "1-6 views   space play   \xe2\x86\x90\xe2\x86\x92 step   e edit   x panes"; break;
     case TAB_RENDER: hint = "arrows orbit   +- zoom   v view   w wire   a aa   u blocks   " "c png"; break;
     case TAB_MESH:   hint = "j/k mesh   s save .obj   d diff   space play/pause"; break;
     case TAB_PASSES: hint = "j/k pass   space play/pause   \xe2\x86\x90\xe2\x86\x92 step   d diff   g first   G last"; break;
@@ -1426,7 +1439,14 @@ static void draw_status(int logh)
 
     snprintf(right, sizeof right, "%s  %dx%d  %.0f fps", TAB_NAMES[T.tab], S->w, S->h, T.fps);
     int rw = strcols(right);
-    if (S->w > rw + 8) put_right(S->w - 1, y, right, TH.faint, TH.panel_hi, 0);
+    char badge[64];
+    int badge_w = 0;
+    if (g_upd) {
+        snprintf(badge, sizeof badge, "\xe2\x86\x91 %s  ", g_upd);
+        badge_w = strcols(badge);
+    }
+    if (S->w > rw + 8 + badge_w) put_right(S->w - 1 - badge_w, y, right, TH.faint, TH.panel_hi, 0);
+    if (badge_w) put_right(S->w - 1, y, badge, TH.accent, TH.panel_hi, A_BOLD);
 
     /* replay progress in the middle */
     if (T.nsteps > 0 && bx > 0) {
@@ -2310,6 +2330,13 @@ static void handle_key(Key k)
         set_msg(0, "panes: %s", T.pane == 0 ? "auto" : T.pane == 1 ? "code only" : "code + render");
         return;
     }
+    if (ch == 'U' && g_upd) {
+        /* Leave the alternate screen first: the download prints progress, and a
+           half-drawn TUI behind a curl dialog is worse than no TUI at all. */
+        T.want_update = 1;
+        T.want_quit = 1;
+        return;
+    }
     if (ch == 's' && T.tab == TAB_MESH) { save_obj(); return; }
     if (ch == 'c') { save_png(); return; }
     if (ch == 'l') { T.log_scroll = T.log_scroll < 0 ? 0 : T.log_scroll + 3; return; }
@@ -2429,6 +2456,21 @@ int tui_run(const char *path)
     T.yaw = 0.0;
     T.pitch = 0.2;
 
+    /* Ask GitHub whether there is a newer build - in the background, once a
+       day, and never blocking the first frame.  The answer lands in the cache
+       directory and is read on the *next* start; that is the whole point of
+       checking in the background.  PRISM_NO_UPDATE=1 turns it off. */
+    update_spawn_check();
+    g_upd = update_available();
+
+    /* Opt-in: apply it without being asked (still only the executable, still
+       with the old one kept as .old, still nothing else touched). */
+    if (g_upd && getenv("PRISM_AUTO_UPDATE")) {
+        printf("prism: updating to %s before starting ...\n", g_upd);
+        update_install(0);
+        g_upd = update_available();
+    }
+
     term_init();
     if (!term_is_tty()) {
         fprintf(stderr, "prism: the terminal UI needs an interactive console.\n"
@@ -2516,6 +2558,11 @@ int tui_run(const char *path)
     free_thumbs();
     scr_free(&g_scr);
     scr_free(&g_prev);
+
+    if (T.want_update) {
+        printf("\n");
+        if (update_install(0) == 0) printf("restart prism to run the new build\n");
+    }
     return 0;
 }
 
