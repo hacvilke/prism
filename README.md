@@ -11,6 +11,8 @@ Windows users do not need a compiler. Every release carries a single
 `prism-windows-x64.exe` — static CRT, no DLLs, no installer:
 
 **→ [Latest release](https://github.com/hacvilke/prism/releases/latest)** — download, run `prism.exe`.
+(Also `prism-linux-x64`, `prism-linux-aarch64` and, for phones,
+`prism-android-aarch64` — `bash install.sh --prebuilt` fetches the right one.)
 
 Then keep it current from the program itself:
 

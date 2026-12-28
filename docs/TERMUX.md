@@ -19,8 +19,9 @@ Termux from F-Droid (or the GitHub releases — **not** the Play Store build,
 which is years out of date).
 
 If the repository is hosted somewhere, `pkg install git` and clone it. If not,
-`prism-termux.tar.gz` (under half a megabyte: sources, docs, examples and the
-three Android prebuilt binaries — no build products of yours, no HTML pages)
+`prism-termux.tar.gz` (about 150 kB: sources, docs and examples — the Android
+binaries are downloaded from the latest release when you ask for them, so they
+are not in the tarball)
 downloads from this workspace and drags into Termux in two commands:
 
 ```bash
@@ -29,6 +30,19 @@ cd ~ && tar xzf ~/storage/downloads/prism-termux.tar.gz
 ```
 
 That gives you `~/prism/` with `install.sh`, `native/`, `examples/`, `docs/`.
+
+You do not have to compile at all. `--prebuilt` downloads the newest Android
+build straight from the release page — a plain redirect URL, so it works on a
+phone with no git, no API token and no rate limit — checks the ELF header, and
+installs it:
+
+```bash
+bash install.sh --prebuilt
+```
+
+If the download fails it falls back to the copy in `prebuilt/` when there is
+one, and tells you to build from source when there is not. Once installed,
+`prism update` keeps it current the same way it does on Windows and Linux.
 Keep it under `$HOME` — `/sdcard` is not writable in the way a normal Linux
 program expects.
 

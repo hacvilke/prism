@@ -3,7 +3,7 @@
 #
 #   bash install.sh                 build ./native and put `prism` on PATH
 #   bash install.sh --extra-keys    also add Termux extra keys (Esc, Ctrl, ...)
-#   bash install.sh --prebuilt      skip the build, use prebuilt/ if it fits
+#   bash install.sh --prebuilt      skip the build, download the release binary
 #   bash install.sh --uninstall     remove the `prism` launcher again
 #
 # Everything it touches: the native build tree, and one small launcher script in
@@ -88,6 +88,42 @@ prebuilt_for_arch() {
     esac
 }
 
+# The release asset for this phone, by the same name the release workflow
+# uploads.  `releases/latest/download/<file>` is a plain redirect to the newest
+# release: no API call, so no rate limit, and it always means "latest".
+release_asset() {
+    case "$(uname -m)" in
+    aarch64|arm64)     echo "prism-android-aarch64" ;;
+    armv7l|armv8l|arm) echo "prism-android-armv7" ;;
+    x86_64|amd64)      echo "prism-android-x86_64" ;;
+    *)                 echo "" ;;
+    esac
+}
+
+# Downloads this platform's asset into $1.  Returns non-zero and leaves nothing
+# behind on failure, so every caller can fall back to the next best thing.
+github_prebuilt() {
+    asset=$(release_asset)
+    [ -n "$asset" ] || return 1
+    url="https://github.com/hacvilke/prism/releases/latest/download/$asset"
+    say "  downloading $asset"
+    for dl in curl wget; do
+        command -v "$dl" >/dev/null 2>&1 || continue
+        if [ "$dl" = curl ]; then
+            curl -fsSL --max-time 120 -o "$1" "$url" >/dev/null 2>&1 || { rm -f "$1"; continue; }
+        else
+            wget -q -O "$1" "$url" >/dev/null 2>&1 || { rm -f "$1"; continue; }
+        fi
+        # an error page is not a binary: check the ELF magic before trusting it
+        if [ -s "$1" ] && [ "$(head -c 4 "$1" | od -An -tx1 | tr -d ' \n')" = "7f454c46" ]; then
+            chmod +x "$1"
+            return 0
+        fi
+        rm -f "$1"
+    done
+    return 1
+}
+
 # Termux package installs. `pkg` shells out to curl to pick a mirror, so a
 # half-upgraded Termux (broken libcurl) breaks `pkg` while `apt` still works -
 # so try apt first and fall back to pkg.
@@ -146,11 +182,22 @@ if [ "$want_prebuilt" = yes ]; then
         warn "    bash install.sh --source"
         exit 1
     fi
-    if [ -z "$prebuilt" ] || [ ! -x "$prebuilt" ]; then
-        warn "no prebuilt binary for $(uname -m) in prebuilt/"
-        exit 1
+    if [ -n "$prebuilt" ] && [ -x "$prebuilt" ]; then
+        use_prebuilt=$prebuilt
+    else
+        mkdir -p "$here/prebuilt"
+        if [ -z "$prebuilt" ]; then
+            warn "no automated build for $(uname -m)"
+            exit 1
+        fi
+        if ! github_prebuilt "$prebuilt"; then
+            warn "could not download $prebuilt from GitHub, and there is no local copy"
+            warn "build it here instead: bash install.sh --source"
+            exit 1
+        fi
+        say "  got       $prebuilt (from the latest release)"
+        use_prebuilt=$prebuilt
     fi
-    use_prebuilt=$prebuilt
 fi
 
 if [ -z "$use_prebuilt" ] && [ -z "$cc_bin" ] && [ "$termux" = yes ] &&
@@ -163,11 +210,11 @@ if [ -z "$use_prebuilt" ] && [ -z "$cc_bin" ] && [ "$termux" = yes ] &&
 fi
 
 if [ -z "$use_prebuilt" ] && [ -z "$cc_bin" ]; then
-    if [ -n "$prebuilt" ] && [ -x "$prebuilt" ] && [ "$termux" = yes ]; then
+    if [ -n "$prebuilt" ] && [ "$termux" = yes ] &&
+       { [ -x "$prebuilt" ] || { mkdir -p "$here/prebuilt" && github_prebuilt "$prebuilt"; }; }; then
         use_prebuilt=$prebuilt
-        say "  no compiler here - using the prebuilt binary that ships in prebuilt/"
+        say "  no compiler here - using the released Android build"
         say "  $use_prebuilt ($(du -h "$use_prebuilt" | cut -f1), NDK r27c, Android API 24)"
-        say "  it is unverified on real hardware: build from source when you can"
     else
         warn "no C compiler found, and no prebuilt binary for $(uname -m)."
         warn "On Termux: apt update && apt install clang make"

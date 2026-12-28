@@ -158,10 +158,52 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # ---------------------------------------------------------------- android
+  # The phone build: same sources, NDK toolchain.  These are the assets
+  # `install.sh --prebuilt` and `prism update` pick up on Termux.
+  android:
+    name: android (arm64-v8a, armeabi-v7a, x86_64)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: NDK r27c
+        run: |
+          curl -sSL -o /tmp/ndk.zip https://dl.google.com/android/repository/android-ndk-r27c-linux.zip
+          unzip -q /tmp/ndk.zip -d /opt
+          echo "ANDROID_NDK_HOME=/opt/android-ndk-r27c" >> "$GITHUB_ENV"
+
+      - name: stamp the version from the tag
+        run: printf '#define PRISM_VERSION "%s"\n' "${PRISM_TAG#v}" > native/version.h
+
+      - name: build every ABI
+        run: make -C native android
+
+      - name: each one is a real Android arm/x86 executable
+        run: |
+          set -eu
+          file native/prism-aarch64-linux-android   | tee /tmp/a.txt
+          file native/prism-armv7a-linux-androideabi | tee /tmp/b.txt
+          file native/prism-x86_64-linux-android    | tee /tmp/c.txt
+          grep -q "ARM aarch64" /tmp/a.txt
+          grep -q "ARM," /tmp/b.txt
+          grep -q "x86-64" /tmp/c.txt
+
+      - name: upload the phone builds
+        uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: |
+            native/prism-aarch64-linux-android
+            native/prism-armv7a-linux-androideabi
+            native/prism-x86_64-linux-android
+          if-no-files-found: error
+          retention-days: 7
+
   # ---------------------------------------------------------------- publish
   publish:
     name: publish the release
-    needs: [windows-msvc, windows-mingw, linux]
+    needs: [windows-msvc, windows-mingw, linux, android]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -178,6 +220,9 @@ jobs:
           cp dist/prism-windows-x64-mingw/prism.exe   out/prism-windows-x64-mingw.exe
           cp dist/prism-linux-x64/prism               out/prism-linux-x64
           cp dist/prism-linux-aarch64/prism           out/prism-linux-aarch64
+          cp dist/android/prism-aarch64-linux-android   out/prism-android-aarch64
+          cp dist/android/prism-armv7a-linux-androideabi out/prism-android-armv7
+          cp dist/android/prism-x86_64-linux-android    out/prism-android-x86_64
           chmod +x out/*
           file out/* | sed 's/^/  /'
           ls -l out
