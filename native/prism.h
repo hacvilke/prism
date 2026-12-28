@@ -429,6 +429,7 @@ const char *update_asset_name(void);   /* prism-windows-x64.exe and friends  */
 const char *update_platform(void);     /* "windows-x64", "linux-aarch64", ...*/
 int  update_version_cmp(const char *a, const char *b);  /* <0, 0, >0        */
 int  update_parse_release(const char *json, UpdateRelease *out);  /* 1 = ok  */
+int  update_tag_from_url(const char *url, char *out, size_t n);   /* /releases/tag/vX */
 int  update_looks_executable(const char *path);         /* header sniff      */
 int  update_cache_read(char *tag, size_t n);   /* newest tag we know of, or "" */
 int  update_cache_write(const char *tag);

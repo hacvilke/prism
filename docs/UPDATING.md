@@ -56,6 +56,25 @@ after a check, which is the point of doing the check in the background.
 | `PRISM_NO_UPDATE=1` | no update check at all, ever |
 | `PRISM_AUTO_UPDATE=1` | install a newer cached release before the UI opens |
 | `PRISM_RELEASES_URL=…` | use a mirror instead of the GitHub API (must be `https://`, or `http://` on loopback for a local test server) |
+
+### What happens when GitHub will not talk
+
+The releases API allows 60 requests an hour per address. An office, a university
+or a phone network can spend that before PRISM ever runs, and then the API
+answers `403` to everything. So `prism update --check` has a second road: the
+plain web address `https://github.com/hacvilke/prism/releases/latest` answers
+with a redirect to the current tag, is not rate limited, and needs no JSON.
+The redirect names the tag; the asset name is already known for the platform;
+the download then uses `releases/latest/download/<asset>`, which is the same
+"always the newest build" URL that the README gives people.
+
+    $ prism update --check
+    prism 1.2.1 -> 1.2.2 is available
+      download: https://github.com/hacvilke/prism/releases/latest/download/prism-linux-x64
+      install:  prism update
+
+A rate-limited check does not print "cannot reach GitHub" any more, because that
+was not true and sent people looking at their wifi.
 | `XDG_CACHE_HOME` / `LOCALAPPDATA` | where the cache lives (`<that>/prism/`) |
 
 `PRISM_AUTO_UPDATE=1` skips the conversation: if a newer release is already

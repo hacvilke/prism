@@ -47,7 +47,18 @@ extern char *_pgmptr;          /* MSVC and mingw both define this */
 
 #define UPDATE_MAX_JSON   (1024 * 512)
 
+/* where to send output nobody wants */
+#if defined(_WIN32)
+#  define DEVNULL      "2>nul"
+#  define DEVNULL_NULL "nul"
+#else
+#  define DEVNULL      "2>/dev/null"
+#  define DEVNULL_NULL "/dev/null"
+#endif
+
 static int url_ok(const char *u);
+static int have_cmd(const char *cmd);
+static int cache_path(char *buf, size_t n, const char *name);
 #define UPDATE_CMD_MAX    1400
 #define UPDATE_URL_MAX    512
 
@@ -203,6 +214,61 @@ int update_parse_release(const char *json, UpdateRelease *out)
         }
     }
     return 1;
+}
+
+/* The releases API allows 60 requests an hour per address, and a shared
+   connection (an office, a university, a phone network's CGNAT) can spend that
+   before PRISM ever runs, in which case the API answers 403 and the checks stop
+   working for no reason the user can see.  GitHub's own install instructions
+   use the *web* URL instead:  https://github.com/o/r/releases/latest  answers
+   with a redirect to .../releases/tag/vX.Y.Z, is not rate limited at all, and
+   needs no JSON.  That path is the fallback.
+
+   The parsing half is a pure function so test_update.c can hold it down. */
+
+int update_tag_from_url(const char *url, char *out, size_t n)
+{
+    const char *at, *end;
+    size_t len;
+    if (!url || !out || n < 2) return 0;
+    at = strstr(url, "/releases/tag/");
+    if (!at) return 0;
+    at += strlen("/releases/tag/");
+    end = at;
+    while (*end && *end != '?' && *end != '#' && *end != '/') end++;
+    len = (size_t)(end - at);
+    if (len == 0 || len >= n) return 0;
+    /* a tag has to look like a version: v1.2.1, 1.2.1 */
+    if (!(isdigit((unsigned char)at[0]) ||
+          ((at[0] == 'v' || at[0] == 'V') && isdigit((unsigned char)at[1]))))
+        return 0;
+    memcpy(out, at, len);
+    out[len] = 0;
+    return 1;
+}
+
+static int tag_from_redirect(char *out, size_t n)
+{
+    /* no popen here: it is _popen under MSVC, and the rest of this file already
+       shells out with system(), so keep one way of doing it */
+    char cmd[UPDATE_CMD_MAX], tmp[600], url[UPDATE_URL_MAX];
+    FILE *f;
+    size_t i;
+    if (!have_cmd("curl")) return 0;
+    if (!cache_path(tmp, sizeof tmp, "tag.txt")) return 0;
+    snprintf(cmd, sizeof cmd,
+             "curl -sSIL --max-time 20 -o \"%s\" -w \"%%{url_effective}\" "
+             "\"" PRISM_RELEASES_PAGE "/latest\" > \"%s\" " DEVNULL,
+             DEVNULL_NULL, tmp);
+    if (system(cmd) != 0) return 0;
+    f = fopen(tmp, "rb");
+    if (!f) return 0;
+    i = fread(url, 1, sizeof url - 1, f);
+    fclose(f);
+    remove(tmp);
+    url[i] = 0;
+    while (i && (url[i - 1] == '\n' || url[i - 1] == '\r' || url[i - 1] == ' ')) url[--i] = 0;
+    return update_tag_from_url(url, out, n);
 }
 
 /* ------------------------------------------------------------- url safety */
@@ -381,17 +447,13 @@ static int have_cmd(const char *cmd)
 #define HTTP_OK     0
 #define HTTP_ERROR  1
 #define HTTP_NOTFOUND 2
+#define HTTP_RATELIMIT 3
 
 static int http_fetch(const char *url, const char *path)
 {
     char cmd[UPDATE_CMD_MAX], code_path[640], code[16];
     int rc = HTTP_ERROR;
     if (!url_ok(url)) return HTTP_ERROR;
-#if defined(_WIN32)
-#  define DEVNULL "2>nul"
-#else
-#  define DEVNULL "2>/dev/null"
-#endif
     remove(path);
 
     /* curl can tell us the status code, which is the whole point of using it
@@ -410,6 +472,8 @@ static int http_fetch(const char *url, const char *path)
         remove(code_path);
         if (code[0] == '2') rc = HTTP_OK;                  /* 2xx */
         else if (code[0] == '4' && code[1] == '0' && code[2] == '4') rc = HTTP_NOTFOUND;
+        else if (code[0] == '4' && code[1] == '0' && code[2] == '3') rc = HTTP_RATELIMIT;
+        else if (code[0] == '4' && code[1] == '2' && code[2] == '9') rc = HTTP_RATELIMIT;
         else if (!code[0]) rc = HTTP_OK;                   /* no -w support */
         else rc = HTTP_ERROR;
         if (rc != HTTP_OK) { remove(path); return rc; }
@@ -526,8 +590,36 @@ int update_check(int quiet)
                            PRISM_VERSION, PRISM_RELEASES_PAGE);
                 return 3;
             }
+            /* Before giving up: the web redirect works when the API does not,
+               and only when we are talking to the real GitHub (a mirror set
+               through PRISM_RELEASES_URL speaks for itself). */
+            {   char tag[64];
+                int used_default = !getenv("PRISM_RELEASES_URL") || !*getenv("PRISM_RELEASES_URL");
+                if (used_default && (rc == HTTP_RATELIMIT || rc == HTTP_ERROR) &&
+                    tag_from_redirect(tag, sizeof tag)) {
+                    char asset[64];
+                    FILE *f;
+                    snprintf(asset, sizeof asset, "%s", update_asset_name());
+                    f = fopen(tmp_path, "wb");
+                    if (f) {
+                        /* the same document shape the API returns, so the cache,
+                           the badge and the download path all work unchanged */
+                        fprintf(f, "{\"tag_name\":\"%s\",\"assets\":[{\"name\":\"%s\","
+                                   "\"browser_download_url\":\"%s/latest/download/%s\"}]}\n",
+                                tag, asset, PRISM_RELEASES_PAGE, asset);
+                        fclose(f);
+                        rc = HTTP_OK;
+                    }
+                }
+            }
+        }
+        if (rc != HTTP_OK) {
             if (!quiet) {
-                fprintf(stderr, "prism: cannot reach GitHub (%s)\n", releases_url());
+                if (rc == HTTP_RATELIMIT)
+                    fprintf(stderr, "prism: GitHub is rate-limiting this address (HTTP 403) - "
+                                    "try later, or set PRISM_RELEASES_URL to a mirror\n");
+                else
+                    fprintf(stderr, "prism: cannot reach GitHub (%s)\n", releases_url());
                 if (!have_cmd("curl") && !have_cmd("wget"))
                     fprintf(stderr, "prism: neither curl nor wget is installed\n");
             }

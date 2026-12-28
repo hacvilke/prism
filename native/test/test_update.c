@@ -272,6 +272,28 @@ static void test_cache(void)
 #endif
 }
 
+/* The fallback for a rate-limited API reads the tag out of the redirect that
+   https://github.com/o/r/releases/latest answers with.  Pure, so testable. */
+static void test_tag_from_url(void)
+{
+    char tag[64];
+    ck(update_tag_from_url("https://github.com/hacvilke/prism/releases/tag/v1.2.1", tag, sizeof tag) == 1,
+       "a tag url parses");
+    ck(!strcmp(tag, "v1.2.1"), "  ... to the tag");
+    ck(update_tag_from_url("https://github.com/hacvilke/prism/releases/tag/v1.2.1/", tag, sizeof tag) == 1 &&
+       !strcmp(tag, "v1.2.1"), "a trailing slash is fine");
+    ck(update_tag_from_url("https://github.com/o/r/releases/tag/1.2.1?x=1", tag, sizeof tag) == 1 &&
+       !strcmp(tag, "1.2.1"), "a query string is dropped, and a bare version is a tag");
+    ck(update_tag_from_url("https://github.com/hacvilke/prism/releases", tag, sizeof tag) == 0,
+       "the releases page itself is not a tag");
+    ck(update_tag_from_url("https://github.com/hacvilke/prism/releases/tag/nightly", tag, sizeof tag) == 0,
+       "a tag that is not a version is refused");
+    ck(update_tag_from_url("https://github.com/hacvilke/prism", tag, sizeof tag) == 0,
+       "an unrelated url is refused");
+    ck(update_tag_from_url("", tag, sizeof tag) == 0, "an empty url is refused");
+    ck(update_tag_from_url(NULL, tag, sizeof tag) == 0, "and so is NULL");
+}
+
 int main(int argc, char **argv)
 {
     int live = 0, i;
@@ -285,6 +307,7 @@ int main(int argc, char **argv)
     test_exec_sniff();
     test_sha256();
     test_cache();
+    test_tag_from_url();
 
     if (live) {
         /* Network test: only meaningful once a release exists.  Run by hand with
