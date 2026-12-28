@@ -147,8 +147,9 @@ def render_docs(out, md):
             text = fh.read()
         title = doc_title(text, name[:-3])
         body = md.markdown(text, extensions=["tables", "fenced_code", "toc", "sane_lists"])
-        html = TEMPLATE.format(title=title, css=CSS,
-                               body=rewrite_md_links(body, context="docs"))
+        body = rewrite_md_links(body, context="docs")
+        body = retarget_other_links(body, context="docs")
+        html = TEMPLATE.format(title=title, css=CSS, body=body)
         with open(os.path.join(dst_dir, name[:-3] + ".html"), "w", encoding="utf-8") as fh:
             fh.write(html)
         pages.append((name[:-3] + ".html", title))
@@ -167,6 +168,56 @@ def docs_index(out, pages):
         fh.write(TEMPLATE.format(title="Documentation", css=CSS, body=body))
 
 
+PUBLISHED_PAGES = {"index.html", "tui.html", "gallery.html"}
+
+
+def retarget_other_links(html, context="root"):
+    """Source files linked from a page (examples/*.prism, native/check.sh, ...)
+    are not published, so point them at their GitHub blob instead of leaving a
+    404 on the site.  Published pages, screenshots and anchors are left alone."""
+    def one(m):
+        href = m.group(1)
+        if href.startswith(("http://", "https://", "#", "mailto:")):
+            return m.group(0)
+        path = href.split("#")[0]
+        if not path or path.endswith((".html", ".png", ".jpg", ".svg", ".css", ".js")):
+            return m.group(0)
+        name = os.path.basename(path)
+        if name in PUBLISHED_PAGES or path.startswith(("shots/", "docs/")):
+            return m.group(0)
+        return 'href="%s%s"' % (GH_BLOB, path.lstrip("./"))
+
+    return re.sub(r'href="([^"]*?)"', one, html)
+
+
+def check_links(out):
+    """Every relative href in the published HTML must resolve inside _site."""
+    known = set()
+    for dp, _, fs in os.walk(out):
+        for f in fs:
+            rel = os.path.relpath(os.path.join(dp, f), out).replace(os.sep, "/")
+            known.add(rel)
+    bad = []
+    for dp, _, fs in os.walk(out):
+        for f in fs:
+            if not f.endswith(".html"):
+                continue
+            page = os.path.relpath(os.path.join(dp, f), out).replace(os.sep, "/")
+            with open(os.path.join(dp, f), encoding="utf-8", errors="replace") as fh:
+                text = fh.read()
+            for href in re.findall(r'href="([^"]+)"', text):
+                if href.startswith(("http://", "https://", "#", "mailto:", "/")):
+                    continue
+                target = href.split("#")[0]
+                if not target:
+                    continue
+                resolved = target if page == "index.html" else \
+                    os.path.normpath(os.path.join(os.path.dirname(page), target))
+                if resolved not in known and not resolved.startswith(".."):
+                    bad.append((page, href))
+    return bad
+
+
 def copy_html(out):
     for name in PAGES:
         src = os.path.join(ROOT, name)
@@ -175,8 +226,10 @@ def copy_html(out):
             continue
         with open(src, encoding="utf-8") as fh:
             text = fh.read()
-        # index.html links to docs/LANGUAGE.md etc. - on Pages those are .html
+        # index.html links to docs/LANGUAGE.md etc. - on Pages those are .html,
+        # and links to source files are pointed at GitHub
         text = rewrite_md_links(text, context="root")
+        text = retarget_other_links(text, context="root")
         with open(os.path.join(out, name), "w", encoding="utf-8") as fh:
             fh.write(text)
         print("  %-14s %6.0f kB" % (name, len(text) / 1024))
@@ -214,6 +267,13 @@ def main():
     # GitHub Pages runs Jekyll on a plain branch; with an Actions deployment it
     # does not, but the file costs nothing and stops any leftover processing.
     open(os.path.join(out, ".nojekyll"), "w").close()
+
+    bad = check_links(out)
+    if bad:
+        print("broken links:")
+        for page, href in bad[:20]:
+            print("  %-22s %s" % (page, href))
+        return 1
 
     total = sum(os.path.getsize(os.path.join(dp, f))
                 for dp, _, fs in os.walk(out) for f in fs)
