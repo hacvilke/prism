@@ -15,6 +15,11 @@ SRC := app.c main.c util.c lexer.c parser.c mesh.c optimize.c render.c png.c def
        term.c win_key.c update.c tui.c
 OBJ := $(SRC:.c=.o)
 
+# CI writes version.h from the git tag; a plain checkout has none.  Taking it
+# with wildcard() means make depends on it when it exists (so a stamped build
+# actually recompiles) and does not complain when it does not.
+VERSION_H := $(wildcard version.h)
+
 # Termux has no /bin/sh; use bash when the system has it.
 SH ?= $(shell command -v bash >/dev/null 2>&1 && echo bash || echo sh)
 PY ?= python3
@@ -22,7 +27,7 @@ PY ?= python3
 prism: $(OBJ)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ) $(LDLIBS)
 
-%.o: %.c prism.h
+%.o: %.c prism.h $(VERSION_H)
 	$(CC) $(CFLAGS) -c -o $@ $<
 
 # one-file amalgamation: easy to drop into any toolchain
@@ -111,6 +116,6 @@ prebuilt: android
 	@ls -l ../prebuilt | sed 's/^/  /'
 
 clean:
-	rm -f $(OBJ) prism prism.exe prism_unity prism_all.c prism-*linux-android* test_win_keys test_update
+	rm -f $(OBJ) prism prism.exe prism_unity prism_all.c prism-*linux-android* test_win_keys test_update version.h
 
 .PHONY: clean windows check wintest pty android prebuilt winkeys winsrc updatetest updatetest-live

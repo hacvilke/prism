@@ -456,18 +456,28 @@ static int release_json_path(char *buf, size_t n)
     return cache_path(buf, n, "release.json");
 }
 
+/* The fetch target is a temporary name.  http_fetch() deletes its destination
+   when the request fails, and the cached document from the last successful
+   check is still useful: a laptop with no wifi should still be able to install
+   a release it saw an hour ago. */
+static int release_json_tmp(char *buf, size_t n)
+{
+    return cache_path(buf, n, "release.json.new");
+}
+
 int update_check(int quiet)
 {
-    char json_path[600];
+    char json_path[600], tmp_path[620];
     char *json = NULL;
     UpdateRelease rel;
     int rc = 1;
 
-    if (!release_json_path(json_path, sizeof json_path)) {
+    if (!release_json_path(json_path, sizeof json_path) ||
+        !release_json_tmp(tmp_path, sizeof tmp_path)) {
         if (!quiet) fprintf(stderr, "prism: no cache directory to work in\n");
         return 1;
     }
-    {   int rc = http_fetch(PRISM_RELEASES_API, json_path);
+    {   int rc = http_fetch(PRISM_RELEASES_API, tmp_path);
         if (rc != HTTP_OK) {
             if (rc == HTTP_NOTFOUND) {
                 /* A 404 from the releases API is not an error: it is a project
@@ -484,6 +494,14 @@ int update_check(int quiet)
                 if (!have_cmd("curl") && !have_cmd("wget"))
                     fprintf(stderr, "prism: neither curl nor wget is installed\n");
             }
+            return 1;
+        }
+    }
+    if (rename(tmp_path, json_path) != 0) {
+        /* could not keep it; parse the fresh copy instead */
+        remove(json_path);
+        if (rename(tmp_path, json_path) != 0) {
+            if (!quiet) fprintf(stderr, "prism: cannot write to the cache directory\n");
             return 1;
         }
     }
@@ -540,7 +558,17 @@ int update_install(int force)
     /* One network round trip, quiet: it leaves release.json in the cache
        directory, which is what we then parse.  If the network is down we fall
        back to whatever document is already cached. */
-    (void)update_check(1);   /* fills release.json; 404 leaves it alone */
+    if (update_check(1) != 0) {
+        /* No network, or no releases yet.  A document cached by an earlier
+           check is still usable - say so rather than failing silently. */
+        char probe[600];
+        FILE *pf = NULL;
+        if (release_json_path(probe, sizeof probe)) pf = fopen(probe, "rb");
+        if (pf) {
+            fclose(pf);
+            printf("prism: cannot reach GitHub just now, using the cached release list\n");
+        }
+    }
     if (!release_json_path(json_path, sizeof json_path) || !slurp(json_path, &json)) {
         fprintf(stderr, "prism: cannot read the release information\n");
         return 1;

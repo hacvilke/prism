@@ -1428,34 +1428,37 @@ static void draw_status(int logh)
     case TAB_STATS:  hint = "1-6 views   r re-run   : command"; break;
     case TAB_HELP:   hint = "? close help   q quit"; break;
     }
-    char right[120];
-    snprintf(right, sizeof right, "%s  %dx%d  %.0f fps", TAB_NAMES[T.tab], S->w, S->h, T.fps);
-    int rw0 = strcols(right);
-    int bw = 26;
-    int bx = S->w > 90 ? (S->w - bw) / 2 : -1;
-    int hintmax = S->w - rw0 - 6;
-    if (bx > 0 && bx - 4 < hintmax) hintmax = bx - 4;
-    put_str(2, y, hintmax, hint, TH.dim, TH.panel_hi, 0);
-
-    snprintf(right, sizeof right, "%s  %dx%d  %.0f fps", TAB_NAMES[T.tab], S->w, S->h, T.fps);
-    int rw = strcols(right);
-    char badge[64];
-    int badge_w = 0;
+    /* Right-aligned readouts sit against the right edge - or against the
+       update badge, when there is one, so the two never overlap. */
+    char right[120], badge[64];
+    int badge_w = 0, redge = S->w - 1;
     if (g_upd) {
         snprintf(badge, sizeof badge, "\xe2\x86\x91 %s  ", g_upd);
         badge_w = strcols(badge);
+        redge = S->w - 1 - badge_w;
     }
-    if (S->w > rw + 8 + badge_w) put_right(S->w - 1 - badge_w, y, right, TH.faint, TH.panel_hi, 0);
-    if (badge_w) put_right(S->w - 1, y, badge, TH.accent, TH.panel_hi, A_BOLD);
+    snprintf(right, sizeof right, "%s  %dx%d  %.0f fps", TAB_NAMES[T.tab], S->w, S->h, T.fps);
+    int rw = strcols(right);
+    int bw = 26;
+    int bx = redge > 90 ? (redge - bw) / 2 : -1;
+    int hintmax = redge - rw - 6;
+    if (bx > 0 && bx - 4 < hintmax) hintmax = bx - 4;
+    put_str(2, y, hintmax, hint, TH.dim, TH.panel_hi, 0);
 
-    /* replay progress in the middle */
+    if (redge > rw + 8) put_right(redge, y, right, TH.faint, TH.panel_hi, 0);
+    if (badge_w && S->w > badge_w + 2) put_right(S->w - 1, y, badge, TH.accent, TH.panel_hi, A_BOLD);
+
+    /* replay progress in the middle - the label needs room to its right, so it
+       is skipped rather than drawn over the readout on a narrow terminal */
     if (T.nsteps > 0 && bx > 0) {
         double frac = (T.rev + T.rev_t) / (double)T.nsteps;
         if (frac > 1) frac = 1;
         bar(bx, y, bw, frac, T.playing ? TH.accent : TH.line_hi, TH.panel_hi);
-        char lbl[32];
-        snprintf(lbl, sizeof lbl, " %d/%d ", T.rev + (T.rev < T.nsteps ? 1 : 0), T.nsteps);
-        put_str(bx + bw + 1, y, strcols(lbl), lbl, TH.faint, TH.panel_hi, 0);
+        if (bx + bw + 8 <= redge - rw) {
+            char lbl[32];
+            snprintf(lbl, sizeof lbl, " %d/%d ", T.rev + (T.rev < T.nsteps ? 1 : 0), T.nsteps);
+            put_str(bx + bw + 1, y, strcols(lbl), lbl, TH.faint, TH.panel_hi, 0);
+        }
     }
     (void)logh;
 
@@ -2572,6 +2575,7 @@ int tui_dump(const char *out_path, const char *src_path, int w, int h, int tab, 
 {
     theme_init();
     memset(&T, 0, sizeof T);
+    g_upd = update_available();   /* dumps show the badge too, but never fetch */
     T.tab = tab;
     T.follow = 1;
     T.dist = 4.0;
