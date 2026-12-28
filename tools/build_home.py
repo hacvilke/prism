@@ -312,7 +312,11 @@ def build():
     add('<p class="kicker">04 — build it</p>')
     add("<h2>One command, no dependencies</h2>")
     add('<div class="cols three">')
-    add("""<div class="build-card"><h3>Windows</h3><pre class="shell"><span class="cm"># Visual Studio 2019/2022</span>
+    add("""<div class="build-card"><h3>Windows</h3><pre class="shell"><span class="cm"># no compiler? download the release binary</span>
+prism-windows-x64.exe
+prism.exe update          <span class="cm"># and it keeps itself current</span>
+
+<span class="cm"># or build it: Visual Studio 2019/2022</span>
 cd native
 build.bat
 prism.exe ui ..\\examples\\01_sphere.prism

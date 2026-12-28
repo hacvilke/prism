@@ -8,7 +8,7 @@ are the whole interface to the terminal, and Android has all three.
 Let me get the honest part out of the way first, because it decides how much you
 should trust the rest: **the Android binaries here are cross-compiled and
 type-checked, not run on a physical device.** `make -C native android` builds
-`arm64-v8a`, `armeabi-v7a` and `x86_64` with the NDK (r27c, API 24) — clean,
+`arm64-v8a`, `armeabi-v7a` and `x86_64` with the NDK (r27, API 24) — clean,
 warning-free, linking only `libc`, `libm` and `libdl` — and the interactive test
 suite runs the same POSIX code paths on the host, including a 46×22 "phone"
 scenario. Nobody has held the phone.
@@ -240,7 +240,7 @@ one matches your CPU.
 ### The prebuilt escape hatch
 
 `prebuilt/` holds `prism-aarch64`, `prism-armv7` and `prism-x86_64`, built from
-these same sources with NDK r27c for Android API 24. If you cannot install a
+these same sources with NDK r27 for Android API 24. If you cannot install a
 compiler at all:
 
 ```bash
@@ -276,7 +276,7 @@ $ ANDROID_NDK_HOME=~/android-ndk-r27c make -C native android
   android x86_64-linux-android       ok
 prism-aarch64-linux-android: ELF 64-bit LSB pie executable, ARM aarch64,
   version 1 (SYSV), dynamically linked, interpreter /system/bin/linker64,
-  for Android 24, built by NDK r27c
+  for Android 24, built by NDK r27
 ```
 
 - `readelf -d` on the arm64 binary: `NEEDED libm.so, libdl.so, libc.so` — no

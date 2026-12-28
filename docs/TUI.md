@@ -91,6 +91,14 @@ PRISM statement evaluated against the live scene:
 :material test color #ff8800 spec 0.9 shine 80     <- the language, live
 ```
 
+## Updating from inside the UI
+
+If a newer release exists, the status bar shows `↑ 1.1.0` at the right and the
+hint line gains `U update`. The check itself never runs while the UI is drawing:
+it happens in the background, at most once a day, and the badge appears on the
+next start. `U` leaves the alternate screen, installs the release, and tells you
+to restart. See `docs/UPDATING.md`.
+
 ## Responsiveness
 
 The layout adapts: below 92 columns the editor column collapses, the log panel

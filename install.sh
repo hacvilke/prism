@@ -214,7 +214,7 @@ if [ -z "$use_prebuilt" ] && [ -z "$cc_bin" ]; then
        { [ -x "$prebuilt" ] || { mkdir -p "$here/prebuilt" && github_prebuilt "$prebuilt"; }; }; then
         use_prebuilt=$prebuilt
         say "  no compiler here - using the released Android build"
-        say "  $use_prebuilt ($(du -h "$use_prebuilt" | cut -f1), NDK r27c, Android API 24)"
+        say "  $use_prebuilt ($(du -h "$use_prebuilt" | cut -f1), NDK r27, Android API 24)"
     else
         warn "no C compiler found, and no prebuilt binary for $(uname -m)."
         warn "On Termux: apt update && apt install clang make"
