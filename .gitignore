@@ -5,7 +5,7 @@ native/prism
 native/prism.exe
 native/prism_unity
 native/prism_all.c
-native/prism-*-linux-android*
+native/prism-*
 native/test_win_keys
 native/test_update
 native/update_new.exe
@@ -25,6 +25,9 @@ prism-termux.tar.gz
 prebuilt/prism-aarch64
 prebuilt/prism-armv7
 prebuilt/prism-x86_64
+
+# stray download bookkeeping
+.wget-hsts
 
 # python
 __pycache__/
