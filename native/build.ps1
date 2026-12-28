@@ -10,7 +10,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $src = @('app.c','main.c','util.c','lexer.c','parser.c','mesh.c','optimize.c','render.c',
-         'png.c','deflate.c','runtime.c','term.c','win_key.c','update.c','tui.c')
+         'png.c','deflate.c','runtime.c','term.c','win_key.c','sha256.c','update.c','tui.c')
 $out = 'prism.exe'
 
 Push-Location $PSScriptRoot

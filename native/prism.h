@@ -394,6 +394,28 @@ typedef struct {
     char asset[64];        /* its file name */
 } UpdateRelease;
 
+/* --------------------------------------------------------------- sha256
+
+   Used by the updater to verify a download against the SHA256SUMS asset the
+   release workflow publishes next to the binaries.  FIPS 180-4; no allocation,
+   no platform code, tested against the NIST vectors. */
+
+typedef struct {
+    uint32_t h[8];
+    uint64_t len;
+    unsigned char buf[64];
+} Sha256;
+
+void sha256_init(Sha256 *s);
+void sha256_update(Sha256 *s, const void *data, size_t n);
+void sha256_final(Sha256 *s, unsigned char out[32]);
+void sha256_hex(const void *data, size_t n, char out[65]);
+int  sha256_file(const char *path, char out[65]);   /* 1 ok, 0 cannot read */
+
+/* Finds the hash for `name` in a SHA256SUMS document ("<hex>  <name>" lines).
+   Returns 1 and fills out[65], or 0 when the file is not listed. */
+int  sha256_sums_lookup(const char *sums, const char *name, char out[65]);
+
 const char *update_asset_name(void);   /* prism-windows-x64.exe and friends  */
 const char *update_platform(void);     /* "windows-x64", "linux-aarch64", ...*/
 int  update_version_cmp(const char *a, const char *b);  /* <0, 0, >0        */

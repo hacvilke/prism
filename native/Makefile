@@ -12,7 +12,7 @@ LDFLAGS ?=
 LDLIBS  ?= -lm
 
 SRC := app.c main.c util.c lexer.c parser.c mesh.c optimize.c render.c png.c deflate.c runtime.c \
-       term.c win_key.c update.c tui.c
+       term.c win_key.c sha256.c update.c tui.c
 OBJ := $(SRC:.c=.o)
 
 # CI writes version.h from the git tag; a plain checkout has none.  Taking it
@@ -74,13 +74,13 @@ winkeys: win_key.c test/test_win_keys.c prism.h
 
 # The self-update layer: version compare, JSON scraping, header sniffing and
 # the cache the TUI badge reads.  `updatetest-live` also hits the GitHub API.
-updatetest: update.c test/test_update.c prism.h
-	$(CC) $(CSTD) $(WARN) -O1 -I. -o test_update test/test_update.c update.c
+updatetest: update.c sha256.c test/test_update.c prism.h
+	$(CC) $(CSTD) $(WARN) -O1 -I. -o test_update test/test_update.c update.c sha256.c
 	./test_update
 	@rm -f test_update
 
-updatetest-live: update.c test/test_update.c prism.h
-	$(CC) $(CSTD) $(WARN) -O1 -I. -o test_update test/test_update.c update.c
+updatetest-live: update.c sha256.c test/test_update.c prism.h
+	$(CC) $(CSTD) $(WARN) -O1 -I. -o test_update test/test_update.c update.c sha256.c
 	./test_update --live
 	@rm -f test_update
 

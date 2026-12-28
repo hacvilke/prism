@@ -82,7 +82,8 @@ fi
 # sniff that rejects an HTML error page, and the cache the TUI badge reads.
 echo "checking the self-update layer"
 if ${CC:-cc} -std=c99 -Wall -Wextra -Wno-unused-parameter -O1 -I"$here" \
-      -o "$tmp/test_update" "$here/test/test_update.c" "$here/update.c" 2>"$tmp/up.log"; then
+      -o "$tmp/test_update" "$here/test/test_update.c" "$here/update.c" "$here/sha256.c" \
+      2>"$tmp/up.log"; then
     if "$tmp/test_update" >"$tmp/up.out" 2>&1; then
         note "self-update" "ok ($(tail -1 "$tmp/up.out"))"
     else

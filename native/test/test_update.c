@@ -171,6 +171,72 @@ static void test_exec_sniff(void)
     remove(elf); remove(pe); remove(html);
 }
 
+static void test_sha256(void)
+{
+    char hex[65];
+    /* NIST FIPS 180-4 vectors - if these pass, the implementation is right */
+    sha256_hex("", 0, hex);
+    ck_str(hex, "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+           "sha256 of the empty string");
+    sha256_hex("abc", 3, hex);
+    ck_str(hex, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+           "sha256 of \"abc\"");
+    sha256_hex("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq", 56, hex);
+    ck_str(hex, "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1",
+           "sha256 of the 56-byte NIST message");
+    {   /* one million 'a', in chunks: exercises the buffering path and length */
+        Sha256 s;
+        static char chunk[1000];
+        unsigned char d[32];
+        int i;
+        memset(chunk, 'a', sizeof chunk);
+        sha256_init(&s);
+        for (i = 0; i < 1000; i++) sha256_update(&s, chunk, sizeof chunk);
+        sha256_final(&s, d);
+        {   static const char *hx = "0123456789abcdef";
+            for (i = 0; i < 32; i++) { hex[i * 2] = hx[d[i] >> 4]; hex[i * 2 + 1] = hx[d[i] & 15]; }
+            hex[64] = 0;
+        }
+        ck_str(hex, "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0",
+               "sha256 of a million 'a'");
+    }
+    /* a file on disk, and the SHA256SUMS format `sha256sum` writes */
+    {
+        const char *f = "/tmp/prism_tu_sha";
+#if defined(_WIN32)
+        f = "tu_tmp_sha";
+#endif
+        FILE *fp = fopen(f, "wb");
+        fputs("abc", fp);
+        fclose(fp);
+        ck(sha256_file(f, hex) == 1, "sha256_file reads a real file");
+        ck_str(hex, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+               "sha256_file matches sha256_hex");
+        ck(sha256_file("no/such/file", hex) == 0, "sha256_file reports a missing file");
+        remove(f);
+    }
+    {
+        const char *sums =
+            "0000000000000000000000000000000000000000000000000000000000000000  other.exe\n"
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  prism-windows-x64.exe\n"
+            "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1 *prism-linux-x64\n";
+        ck(sha256_sums_lookup(sums, "prism-windows-x64.exe", hex) == 1, "sums: finds a name");
+        ck_str(hex, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+               "sums: two-space format");
+        ck(sha256_sums_lookup(sums, "prism-linux-x64", hex) == 1, "sums: binary-mode star");
+        ck_str(hex, "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1",
+               "sums: value of the starred line");
+        ck(sha256_sums_lookup(sums, "prism-windows-x64.exe.old", hex) == 0,
+           "sums: no prefix matching");
+        ck(sha256_sums_lookup(sums, "prism-windows-x64", hex) == 0,
+           "sums: a name that is not listed");
+        ck(sha256_sums_lookup("", "prism-linux-x64", hex) == 0, "sums: empty document");
+        ck(sha256_sums_lookup(NULL, "prism-linux-x64", hex) == 0, "sums: NULL document");
+        ck(sha256_sums_lookup("zzz  prism-linux-x64\n", "prism-linux-x64", hex) == 0,
+           "sums: garbage hex is not a match");
+    }
+}
+
 static void test_cache(void)
 {
     char tag[64];
@@ -217,6 +283,7 @@ int main(int argc, char **argv)
     test_parse();
     test_asset_names();
     test_exec_sniff();
+    test_sha256();
     test_cache();
 
     if (live) {

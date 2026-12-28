@@ -225,6 +225,11 @@ jobs:
           cp dist/android/prism-x86_64-linux-android    out/prism-android-x86_64
           chmod +x out/*
           file out/* | sed 's/^/  /'
+          # sha256sum's own format, so anyone can check a download by hand:
+          #   sha256sum -c SHA256SUMS
+          # (prism update reads the same file and refuses a mismatched binary)
+          ( cd out && sha256sum prism-* > SHA256SUMS )
+          cat out/SHA256SUMS
           ls -l out
 
       - name: create the release and attach only the executables

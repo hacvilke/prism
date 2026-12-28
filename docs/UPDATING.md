@@ -23,9 +23,14 @@ prism update --force   # reinstall even if this is already the newest
 5. Refuse it unless it looks like an executable (PE `MZ`, ELF, or Mach-O magic
    and at least 16 kB) — an HTML error page or a proxy's login page is the usual
    thing that comes back when a download goes wrong.
-6. Rename the running binary to `<exe>.old`, rename `<exe>.new` into place. If
+6. Fetch the release's `SHA256SUMS` and compare. The header check catches "not
+   an executable"; the checksum catches "half an executable", which is what a
+   connection that dies mid-download leaves behind. A mismatch installs nothing.
+   If the release has no `SHA256SUMS` (1.0.x and older) it says so and carries
+   on rather than stranding you.
+7. Rename the running binary to `<exe>.old`, rename `<exe>.new` into place. If
    that second rename fails, put the old one back and report it.
-7. Print the old path. The next time you run `prism` you are on the new build.
+8. Print the old path. The next time you run `prism` you are on the new build.
 
 There is no point in time where a partially written file is called `prism.exe`,
 and nothing outside the executable is touched: your `.prism` programs, renders,
@@ -65,6 +70,13 @@ background check.
   are validated first: `https://` only, and only
   `[A-Za-z0-9._~:/?&=%,+-#]` may appear in them. A URL containing a quote, a
   space or a semicolon is refused rather than passed to the shell.
+
+You can check a download by hand at any time:
+
+```
+curl -fsSLO https://github.com/hacvilke/prism/releases/latest/download/SHA256SUMS
+sha256sum -c SHA256SUMS
+```
 
 ## If an update goes wrong
 

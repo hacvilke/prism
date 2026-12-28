@@ -409,6 +409,21 @@ static int http_fetch(const char *url, const char *path)
     return HTTP_ERROR;
 }
 
+/* .../releases/download/<tag>/<asset>  ->  .../releases/download/<tag>/SHA256SUMS */
+static int sums_url_for(const char *asset_url, char *out, size_t n)
+{
+    const char *slash;
+    size_t keep;
+    if (!asset_url || !*asset_url) return 0;
+    slash = strrchr(asset_url, '/');
+    if (!slash || slash[1] == 0) return 0;
+    keep = (size_t)(slash - asset_url) + 1;
+    if (keep + strlen("SHA256SUMS") + 1 > n) return 0;
+    memcpy(out, asset_url, keep);
+    snprintf(out + keep, n - keep, "SHA256SUMS");
+    return 1;
+}
+
 /* ---------------------------------------------------------------- the exe */
 
 /* Full path of the running executable. */
@@ -614,6 +629,37 @@ int update_install(int force)
         remove(tmp);
         free(json);
         return 1;
+    }
+    /* Integrity: the release publishes SHA256SUMS beside the binaries.  If it
+       is there, the hash must match; if it is not (older releases), say so and
+       carry on - refusing outright would strand anyone on 1.0.x. */
+    {   char sums_url[UPDATE_URL_MAX], sums_path[620], want[65], got[65];
+        int checked = 0;
+        if (sums_url_for(rel.url, sums_url, sizeof sums_url) &&
+            cache_path(sums_path, sizeof sums_path, "SHA256SUMS")) {
+            if (http_fetch(sums_url, sums_path) == HTTP_OK) {
+                char *sums = NULL;
+                if (slurp(sums_path, &sums) && sha256_sums_lookup(sums, rel.asset, want)) {
+                    if (sha256_file(tmp, got)) {
+                        if (strcmp(want, got)) {
+                            fprintf(stderr, "prism: checksum mismatch for %s\n"
+                                            "  expected %s\n  got      %s\n"
+                                            "prism: nothing was installed\n", rel.asset, want, got);
+                            free(sums);
+                            remove(tmp);
+                            free(json);
+                            return 1;
+                        }
+                        checked = 1;
+                    }
+                }
+                free(sums);
+                remove(sums_path);
+            }
+        }
+        if (!checked)
+            printf("prism: no checksum for %s in this release, skipping verification\n",
+                   rel.asset);
     }
     set_executable(tmp);
 

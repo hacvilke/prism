@@ -21,12 +21,14 @@ same sentence:
 * **Transport is HTTPS to github.com and api.github.com only.** No plaintext, no
   mirrors, no redirects to arbitrary hosts (the download follows GitHub's own
   redirect to the release-assets CDN).
-* **The download is sanity-checked, not signed.** `update.c` refuses anything
-  that is not at least 16 kB of PE/ELF/Mach-O (`update_looks_executable`), which
-  catches the realistic failure — an HTML error page or a captive-portal login
-  saved as `prism.exe` — but it does not prove the bytes came from this project.
-  A compromised GitHub account or a hijacked release could ship a hostile
-  binary, exactly as it could for any project that publishes downloads.
+* **The download is verified, not signed.** Two checks: the file must begin
+  with PE/ELF/Mach-O magic and be at least 16 kB (catches an HTML error page or
+  a captive-portal login saved as `prism.exe`), and its SHA-256 must match the
+  hash for that file name in the release's `SHA256SUMS` asset (catches a
+  truncated or corrupted download). Neither proves the bytes came from this
+  project: the checksum travels the same route as the binary. A compromised
+  GitHub account or a hijacked release could ship a hostile binary, exactly as
+  it could for any project that publishes downloads — see the last paragraph.
 * **URLs from the network are never handed to a shell unfiltered.**
   `browser_download_url` must start with `https://` and contain only
   `[A-Za-z0-9._~:/?&=%,+-#]` before it is used.
