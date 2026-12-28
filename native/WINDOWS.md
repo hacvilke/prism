@@ -12,7 +12,14 @@ prism.exe ui FILE    open the terminal UI on a program
 prism.exe run FILE   optimise and render to PNG, print the pass log
 prism.exe check FILE parse only
 prism.exe passes     list the optimisation passes
+prism.exe version    print the version, platform and build date
+prism.exe update     install the newest release from GitHub
 ```
+
+`prism.exe version` tells you whether a newer release exists; `prism.exe update`
+installs it (static build, no installer, old binary kept as `prism.exe.old`).
+The UI shows a `↑ x.y.z` badge in its status bar when one is available and `U`
+installs it. See `../docs/UPDATING.md`.
 
 ## Build
 

@@ -89,6 +89,7 @@ re-runs, so tuning `simplify()` is a keystroke rather than an edit-compile loop.
 **[▚ tui.html](tui.html)** has the screenshots and the tour ·
 **[index.html](index.html)** the overview ·
 **[docs/TUI.md](docs/TUI.md)** is the guide ·
+**[docs/UPDATING.md](docs/UPDATING.md)** how `prism update` works ·
 **[native/WINDOWS.md](native/WINDOWS.md)** is the build.
 
 ![The pass timeline replaying](shots/03_passes.png)

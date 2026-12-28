@@ -9,7 +9,10 @@ import sys
 import tempfile
 import unittest
 
-import numpy as np
+try:
+    import numpy as np
+except ImportError:                                       # pragma: no cover
+    raise unittest.SkipTest("the Python reference needs numpy (pip install numpy)")
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 

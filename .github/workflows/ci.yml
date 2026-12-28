@@ -37,7 +37,9 @@ jobs:
         run: make -C native pty
 
       - name: python reference implementation
-        run: python3 -m unittest discover -s tests
+        run: |
+          python3 -m pip install --quiet --disable-pip-version-check numpy
+          python3 -m unittest discover -s tests -v
 
       - name: win32 backend type-checks without a Windows SDK
         run: make -C native wintest
