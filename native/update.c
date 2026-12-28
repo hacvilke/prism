@@ -46,8 +46,21 @@ extern char *_pgmptr;          /* MSVC and mingw both define this */
 #endif
 
 #define UPDATE_MAX_JSON   (1024 * 512)
+
+static int url_ok(const char *u);
 #define UPDATE_CMD_MAX    1400
 #define UPDATE_URL_MAX    512
+
+/* The releases endpoint is a compile-time constant, but PRISM_RELEASES_URL can
+   point the updater at a mirror (or at a test server on loopback).  It must
+   still pass url_ok(), so this cannot be used to aim the updater somewhere
+   plaintext on the network. */
+static const char *releases_url(void)
+{
+    const char *env = getenv("PRISM_RELEASES_URL");
+    if (env && *env && url_ok(env)) return env;
+    return PRISM_RELEASES_API;
+}
 
 /* --------------------------------------------------------------- platform */
 
@@ -196,10 +209,19 @@ int update_parse_release(const char *json, UpdateRelease *out)
 
 static int url_ok(const char *u)
 {
-    size_t i;
+    size_t i, start;
     if (!u || !*u) return 0;
-    if (strncmp(u, "https://", 8)) return 0;     /* https only, no file:// */
-    for (i = 0; u[i]; i++) {
+    if (!strncmp(u, "https://", 8)) {
+        start = 8;
+    } else if (!strncmp(u, "http://127.0.0.1", 16) || !strncmp(u, "http://localhost", 16)) {
+        /* Plain http is tolerated for loopback only: that is where a mirror or
+           a test server lives, and it never leaves the machine.  Anything on a
+           network must be https. */
+        start = 7;
+    } else {
+        return 0;
+    }
+    for (i = start; u[i]; i++) {
         unsigned char c = (unsigned char)u[i];
         if (isalnum(c)) continue;
         if (strchr("._~:/?&=%,+-#", c)) continue;
@@ -492,7 +514,7 @@ int update_check(int quiet)
         if (!quiet) fprintf(stderr, "prism: no cache directory to work in\n");
         return 1;
     }
-    {   int rc = http_fetch(PRISM_RELEASES_API, tmp_path);
+    {   int rc = http_fetch(releases_url(), tmp_path);
         if (rc != HTTP_OK) {
             if (rc == HTTP_NOTFOUND) {
                 /* A 404 from the releases API is not an error: it is a project
@@ -505,7 +527,7 @@ int update_check(int quiet)
                 return 3;
             }
             if (!quiet) {
-                fprintf(stderr, "prism: cannot reach GitHub (%s)\n", PRISM_RELEASES_API);
+                fprintf(stderr, "prism: cannot reach GitHub (%s)\n", releases_url());
                 if (!have_cmd("curl") && !have_cmd("wget"))
                     fprintf(stderr, "prism: neither curl nor wget is installed\n");
             }

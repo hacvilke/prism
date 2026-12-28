@@ -51,6 +51,13 @@ Pressing `U` leaves the alternate screen, installs the update with normal
 terminal output, and tells you to restart. The badge arrives on the *next* start
 after a check, which is the point of doing the check in the background.
 
+| environment variable | effect |
+|---|---|
+| `PRISM_NO_UPDATE=1` | no update check at all, ever |
+| `PRISM_AUTO_UPDATE=1` | install a newer cached release before the UI opens |
+| `PRISM_RELEASES_URL=…` | use a mirror instead of the GitHub API (must be `https://`, or `http://` on loopback for a local test server) |
+| `XDG_CACHE_HOME` / `LOCALAPPDATA` | where the cache lives (`<that>/prism/`) |
+
 `PRISM_AUTO_UPDATE=1` skips the conversation: if a newer release is already
 cached at startup, it is installed before the UI opens (still atomically, still
 keeping `.old`). `PRISM_NO_UPDATE=1` turns the whole mechanism off, including the
