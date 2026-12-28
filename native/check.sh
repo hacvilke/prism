@@ -77,6 +77,20 @@ else
     note "win32 key mapping" "does not compile"; cat "$tmp/wk.log"; fail=1
 fi
 
+# The palette reduction is the difference between a dark UI and a teal one on a
+# 16-colour console: 1.0.0 shipped `30 + (rgb & 7)`, which is not an ANSI index.
+echo "checking the colour palette reduction"
+if ${CC:-cc} -std=c99 -Wall -Wextra -Wno-unused-parameter -O1 -I"$here" -o "$tmp/test_color" \
+      "$here/test/test_color.c" "$here/color.c" -lm 2>"$tmp/col.log"; then
+    if "$tmp/test_color" >"$tmp/col.out" 2>&1; then
+        note "palette reduction" "ok ($(tail -1 "$tmp/col.out"))"
+    else
+        note "palette reduction" "FAILED"; cat "$tmp/col.out"; fail=1
+    fi
+else
+    note "palette reduction" "does not compile"; cat "$tmp/col.log"; fail=1
+fi
+
 # The self-update layer is what runs someone else's bytes on this machine, so
 # it is tested offline: version compare, GitHub JSON scraping, the executable
 # sniff that rejects an HTML error page, and the cache the TUI badge reads.
@@ -126,6 +140,19 @@ for sz in 46x22 80x24 132x38; do
 done
 else
     note "layout fits" "skipped (no python3)"
+fi
+
+# What the bytes look like, not just what the cell buffer holds: the palette bug
+# of 1.0.0 was invisible to every dump-based screenshot and to every CI terminal,
+# so this one drives the real binary through a pty at each colour depth.
+if command -v python3 >/dev/null 2>&1 && python3 -c "import pty" 2>/dev/null; then
+    if python3 "$here/test/term_colors.py" >"$tmp/depth.out" 2>&1; then
+        note "colour depth" "ok ($(tail -1 "$tmp/depth.out"))"
+    else
+        note "colour depth" "FAILED"; cat "$tmp/depth.out"; fail=1
+    fi
+else
+    note "colour depth" "skipped (no pty here)"
 fi
 
 rm -rf "$tmp"

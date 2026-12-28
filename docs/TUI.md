@@ -99,6 +99,47 @@ it happens in the background, at most once a day, and the badge appears on the
 next start. `U` leaves the alternate screen, installs the release, and tells you
 to restart. See `docs/UPDATING.md`.
 
+## Colour depth
+
+The UI is designed in 24-bit colour, but it draws whatever the terminal can
+actually show, and it decides that from the environment before the first frame:
+
+| what the environment says | what PRISM emits |
+|---|---|
+| `COLORTERM=truecolor` or `24bit` | `38;2;r;g;b` / `48;2;r;g;b` |
+| `WT_SESSION` set (Windows Terminal) | truecolor |
+| `TERM_PROGRAM` = iTerm.app, Apple_Terminal, WezTerm, vscode | truecolor |
+| `TERM` contains `256` | `38;5;n` / `48;5;n`, nearest of the xterm-256 palette |
+| anything else, including a plain `cmd.exe` window | the 16 console colours |
+| `NO_COLOR` set | no colour at all |
+
+The 16-colour path picks the nearest of those sixteen colours, so the dark
+background stays dark and the teal accent stays a teal. Version 1.2.0 did not:
+it computed `30 + (rgb & 7)`, taking the low three bits of a 24-bit colour as if
+it were a palette index. `#0a0e14` became blue, and a photograph of the Windows
+build was a teal screen with a rainbow in the render pane. It survived every
+screenshot because screenshots come from the cell dump (`--dump`), which stores
+full RGB and never reaches the palette code. Two tests now cover it:
+
+    make -C native colortest          # the quantiser, against the palette
+    python3 native/test/term_colors.py # the bytes the UI really writes, per depth
+
+`term_colors.py` drives the real binary through a pty at each depth and asserts,
+among other things, that the dominant background in 16-colour output is
+*black* - which is the check that would have failed in 1.2.0.
+
+![the same frame through the old formula and the fixed one](../shots/palette_fix.png)
+
+Both halves are the same 16-colour console: on the left the 1.2.0 formula turned
+the background cyan and the render pane into noise; on the right the quantiser
+puts the theme back on the nearest console colours.
+
+The second thing that photograph showed was the frame running off the right edge
+with the bottom row missing. That was not the layout - it was conhost's screen
+buffer being larger than the window while ANSI cursor addressing is in *buffer*
+coordinates. PRISM now shrinks the buffer to the window when they disagree, so
+row 34 is the row you can see.
+
 ## Responsiveness
 
 The layout adapts: below 92 columns the editor column collapses, the log panel

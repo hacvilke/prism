@@ -10,7 +10,7 @@ rem    build.bat clean
 rem ---------------------------------------------------------------------------
 setlocal
 set SRC=app.c main.c util.c lexer.c parser.c mesh.c optimize.c render.c png.c deflate.c
-set SRC=%SRC% runtime.c term.c win_key.c sha256.c update.c tui.c
+set SRC=%SRC% runtime.c term.c win_key.c color.c sha256.c update.c tui.c
 set OUT=prism.exe
 
 if /i "%~1"=="check" goto :check

@@ -60,6 +60,8 @@ typedef const WCHAR *LPCWSTR;
 #define DISABLE_NEWLINE_AUTO_RETURN  0x0008
 
 /* --- input records ------------------------------------------------------- */
+typedef int16_t SHORT;      /* as in the real SDK */
+
 typedef struct _COORD {
     int16_t X;
     int16_t Y;
@@ -185,6 +187,8 @@ typedef union _LARGE_INTEGER {
 HANDLE WINAPI GetStdHandle(DWORD nStdHandle);
 BOOL   WINAPI GetConsoleMode(HANDLE hConsoleHandle, LPDWORD lpMode);
 BOOL   WINAPI SetConsoleMode(HANDLE hConsoleHandle, DWORD dwMode);
+BOOL   WINAPI SetConsoleScreenBufferSize(HANDLE hConsoleOutput, COORD dwSize);
+BOOL   WINAPI SetConsoleWindowInfo(HANDLE hConsoleOutput, BOOL absolute, const SMALL_RECT *lpConsoleWindow);
 BOOL   WINAPI GetConsoleScreenBufferInfo(HANDLE hConsoleOutput,
                                          PCONSOLE_SCREEN_BUFFER_INFO lpConsoleScreenBufferInfo);
 BOOL   WINAPI ReadConsoleInputW(HANDLE hConsoleInput, PINPUT_RECORD lpBuffer,

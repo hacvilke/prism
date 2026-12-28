@@ -12,7 +12,7 @@ LDFLAGS ?=
 LDLIBS  ?= -lm
 
 SRC := app.c main.c util.c lexer.c parser.c mesh.c optimize.c render.c png.c deflate.c runtime.c \
-       term.c win_key.c sha256.c update.c tui.c
+       term.c win_key.c color.c sha256.c update.c tui.c
 OBJ := $(SRC:.c=.o)
 
 # CI writes version.h from the git tag; a plain checkout has none.  Taking it
@@ -72,6 +72,13 @@ winkeys: win_key.c test/test_win_keys.c prism.h
 	./test_win_keys
 	@rm -f test_win_keys
 
+# Palette reduction: 24-bit theme colours -> xterm-256 -> the classic 16.
+# (1.0.0 got this wrong and painted a real Windows console teal.)
+colortest: color.c test/test_color.c prism.h
+	$(CC) $(CSTD) $(WARN) -O1 -I. -o test_color test/test_color.c color.c $(LDLIBS)
+	./test_color
+	@rm -f test_color
+
 # The self-update layer: version compare, JSON scraping, header sniffing and
 # the cache the TUI badge reads.  `updatetest-live` also hits the GitHub API.
 updatetest: update.c sha256.c test/test_update.c prism.h
@@ -118,4 +125,4 @@ prebuilt: android
 clean:
 	rm -f $(OBJ) prism prism.exe prism_unity prism_all.c prism-*linux-android* test_win_keys test_update version.h
 
-.PHONY: clean windows check wintest pty android prebuilt winkeys winsrc updatetest updatetest-live
+.PHONY: clean windows check wintest pty android prebuilt winkeys winsrc updatetest updatetest-live colortest

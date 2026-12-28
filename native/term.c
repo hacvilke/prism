@@ -108,9 +108,15 @@ static void detect_colors(void)
 {
     const char *ct = getenv("COLORTERM");
     const char *t = getenv("TERM");
+    const char *tp = getenv("TERM_PROGRAM");
     if (getenv("NO_COLOR")) { g_colors = 0; return; }
     if (ct && (strstr(ct, "truecolor") || strstr(ct, "24bit"))) { g_colors = 3; return; }
+    /* terminals that do 24-bit but do not set COLORTERM */
+    if (tp && (!strcmp(tp, "iTerm.app") || !strcmp(tp, "Apple_Terminal") ||
+               !strcmp(tp, "WezTerm") || !strcmp(tp, "vscode"))) { g_colors = 3; return; }
+    if (getenv("WT_SESSION")) { g_colors = 3; return; }
     if (t && strstr(t, "256")) { g_colors = 2; return; }
+    if (t && strstr(t, "xterm")) { g_colors = 1; return; }
     if (t && (!strcmp(t, "dumb"))) { g_colors = 0; return; }
     g_colors = 1;
 }
@@ -300,11 +306,63 @@ static int    g_mouse_down = 0;    /* so a release can be reported */
 
 static BOOL WINAPI prism_ctrl_handler(DWORD type);
 
+/* conhost lets the screen buffer be bigger than the window, and ANSI cursor
+   addressing is in *buffer* coordinates.  With the default 120x300 buffer and a
+   34-row window that means CUP row 34 is below the visible area, the window
+   scrolls, and the UI appears to run off the right edge and lose its bottom
+   row - exactly what a photograph of the Windows build showed.  Windows Terminal
+   and the POSIX terminals do not have this problem because there buffer == window.
+
+   So: whenever the window no longer matches the buffer, shrink the buffer to the
+   window.  It is the same thing the alternate screen means everywhere else, and
+   it costs two console calls, only when the size actually changed. */
+static void win_sync_buffer(void)
+{
+    static int last_w = -1, last_h = -1;
+    CONSOLE_SCREEN_BUFFER_INFO bi;
+    if (!g_out || !GetConsoleScreenBufferInfo(g_out, &bi)) return;
+    int w = (int)(bi.srWindow.Right - bi.srWindow.Left + 1);
+    int h = (int)(bi.srWindow.Bottom - bi.srWindow.Top + 1);
+    if (w <= 0 || h <= 0) return;
+    if (w == last_w && h == last_h && bi.dwSize.X == w && bi.dwSize.Y == h) return;
+    last_w = w;
+    last_h = h;
+    if (bi.dwSize.X != w || bi.dwSize.Y != h) {
+        COORD size;
+        size.X = (SHORT)w;
+        size.Y = (SHORT)h;
+        /* The window has to fit inside the buffer, and SetConsoleScreenBufferSize
+           refuses a size smaller than the window, so grow first when the buffer
+           is narrower than the window. */
+        if (bi.dwSize.X < w) {
+            COORD grow;
+            grow.X = (SHORT)w;
+            grow.Y = (SHORT)(bi.dwSize.Y < h ? h : bi.dwSize.Y);
+            SetConsoleScreenBufferSize(g_out, grow);
+        }
+        SetConsoleScreenBufferSize(g_out, size);   /* best effort: ignore failure */
+        GetConsoleScreenBufferInfo(g_out, &bi);    /* the buffer may have snapped */
+    }
+    /* and make sure the view really is showing the top-left of it */
+    if (bi.srWindow.Left != 0 || bi.srWindow.Top != 0) {
+        SMALL_RECT win;
+        win.Left = 0;
+        win.Top = 0;
+        win.Right = (SHORT)(w - 1);
+        win.Bottom = (SHORT)(h - 1);
+        SetConsoleWindowInfo(g_out, TRUE, &win);
+    }
+}
+
 int term_width(void)
 {
     CONSOLE_SCREEN_BUFFER_INFO bi;
-    if (g_out && GetConsoleScreenBufferInfo(g_out, &bi))
-        return (int)(bi.srWindow.Right - bi.srWindow.Left + 1);
+    if (g_out && GetConsoleScreenBufferInfo(g_out, &bi)) {
+        int w = (int)(bi.srWindow.Right - bi.srWindow.Left + 1);
+        if (w > 0 && (bi.dwSize.X != w || bi.dwSize.Y != (int)(bi.srWindow.Bottom - bi.srWindow.Top + 1)))
+            win_sync_buffer();
+        return w;
+    }
     return 80;
 }
 
@@ -381,12 +439,19 @@ int term_init(void)
     g_tty = (g_out_console && g_in != INVALID_HANDLE_VALUE &&
              GetConsoleMode(g_in, &g_orig_in_mode));
 
-    const char *ct = getenv("COLORTERM");
-    const char *t = getenv("TERM");
-    if (getenv("NO_COLOR")) g_colors = 0;
-    else if (ct && strstr(ct, "truecolor")) g_colors = 3;
-    else if (t && strstr(t, "256")) g_colors = 2;
-    else g_colors = 1;
+    /* Colour depth on Windows, which is the one place a wrong guess is very
+       visible: the classic conhost window is a 16-colour device and paints
+       24-bit sequences as whatever it makes of them, so truecolor is only
+       claimed when something actually says so.  Windows Terminal sets
+       WT_SESSION; ConEmu, ANSICON and friends set COLORTERM or TERM. */
+    {   const char *ct = getenv("COLORTERM");
+        const char *t = getenv("TERM");
+        if (getenv("NO_COLOR")) g_colors = 0;
+        else if (ct && (strstr(ct, "truecolor") || strstr(ct, "24bit"))) g_colors = 3;
+        else if (getenv("WT_SESSION")) g_colors = 3;
+        else if (t && strstr(t, "256")) g_colors = 2;
+        else g_colors = 1;
+    }
     if (getenv("PRISM_ASCII")) g_ascii = 1;
 
     if (!g_tty) {
@@ -421,6 +486,7 @@ int term_init(void)
     term_set_title("PRISM");
     const char *enter = "\x1b[?1049h\x1b[?25l\x1b[?7l\x1b[2J\x1b[H";
     term_write(enter, strlen(enter));
+    win_sync_buffer();          /* buffer == window, so CUP means what it says */
     g_ready = 1;
     return 0;
 }

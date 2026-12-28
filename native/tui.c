@@ -246,9 +246,22 @@ static void term_sgr(char *buf, size_t cap, uint32_t fg, uint32_t bg, int attr, 
             n += (size_t)snprintf(buf + n, cap - n, "\x1b[38;2;%d;%d;%dm\x1b[48;2;%d;%d;%dm",
                                   (int)((fg >> 16) & 255), (int)((fg >> 8) & 255), (int)(fg & 255),
                                   (int)((bg >> 16) & 255), (int)((bg >> 8) & 255), (int)(bg & 255));
+        } else if (depth == 2) {
+            /* xterm-256: nearest entry of the 6x6x6 cube / grey ramp / system 16 */
+            n += (size_t)snprintf(buf + n, cap - n, "\x1b[38;5;%d;48;5;%dm",
+                                  prism_ansi256((int)((fg >> 16) & 255), (int)((fg >> 8) & 255),
+                                                (int)(fg & 255)),
+                                  prism_ansi256((int)((bg >> 16) & 255), (int)((bg >> 8) & 255),
+                                                (int)(bg & 255)));
         } else {
-            n += (size_t)snprintf(buf + n, cap - n, "\x1b[%d;%dm", 30 + (int)(fg & 7),
-                                  40 + (int)(bg & 7));
+            /* 16 colours.  30-37 / 40-47 for the dim half, 90-97 / 100-107 for
+               the bright half - that is what a Windows console, an old xterm and
+               the Linux console all understand. */
+            int f = prism_ansi16((int)((fg >> 16) & 255), (int)((fg >> 8) & 255), (int)(fg & 255));
+            int b = prism_ansi16((int)((bg >> 16) & 255), (int)((bg >> 8) & 255), (int)(bg & 255));
+            n += (size_t)snprintf(buf + n, cap - n, "\x1b[%d;%dm",
+                                  (prism_ansi_bright(f) ? 90 : 30) + (f & 7),
+                                  (prism_ansi_bright(b) ? 100 : 40) + (b & 7));
         }
         *last_fg = fg;
         *last_bg = bg;

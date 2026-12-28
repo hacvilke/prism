@@ -73,6 +73,32 @@ def rgb(v):
     return ((v >> 16) & 255, (v >> 8) & 255, v & 255)
 
 
+# The 16 colours of a classic Windows console.
+CONSOLE16 = [
+    (12, 12, 12), (197, 15, 31), (19, 161, 14), (193, 156, 0),
+    (0, 55, 218), (136, 23, 152), (58, 150, 221), (204, 204, 204),
+    (118, 118, 118), (231, 72, 86), (22, 198, 12), (249, 241, 165),
+    (59, 120, 255), (180, 0, 158), (97, 214, 214), (242, 242, 242),
+]
+
+
+def ansi16(v):
+    """Mirrors prism_ansi16() in native/color.c: nearest console colour, weighted."""
+    r, g, b = rgb(v)
+    best, bd = 0, None
+    for i, (r2, g2, b2) in enumerate(CONSOLE16):
+        d = 2 * (r - r2) ** 2 + 4 * (g - g2) ** 2 + 3 * (b - b2) ** 2
+        if bd is None or d < bd:
+            best, bd = i, d
+    return CONSOLE16[best]
+
+
+def masked(v):
+    """The 1.0.0 mistake: `30 + (fg & 7)` - the low three bits of a 24-bit colour."""
+    r, g, b = rgb(v)
+    return CONSOLE16[v & 7]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("dump")
@@ -80,6 +106,10 @@ def main():
     ap.add_argument("--scale", type=int, default=1)
     ap.add_argument("--pad", type=int, default=18)
     ap.add_argument("--font-size", type=int, default=15)
+    # What a 16-colour console will show.  --old16 reproduces the 1.0.0 bug
+    # (`30 + (rgb & 7)`) for before/after pictures.
+    ap.add_argument("--console16", action="store_true")
+    ap.add_argument("--old16", action="store_true")
     args = ap.parse_args()
 
     w, h, cells = parse(args.dump)
@@ -100,6 +130,10 @@ def main():
             ch, fg, bg, attr = c
             x0, y0 = args.pad + x * cw, args.pad + y * lh
             f, b = rgb(fg), rgb(bg)
+            if args.console16:
+                f, b = ansi16(fg), ansi16(bg)
+            elif args.old16:
+                f, b = masked(fg), masked(bg)
             if attr & 4:      # reverse
                 f, b = b, f
             d.rectangle([x0, y0, x0 + cw - 1, y0 + lh - 1], fill=b)

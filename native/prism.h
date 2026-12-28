@@ -394,6 +394,15 @@ typedef struct {
     char asset[64];        /* its file name */
 } UpdateRelease;
 
+/* ---------------------------------------------------------------- colour
+
+   RGB -> terminal palette.  depth 3 is truecolor and never needs this; depth 2
+   is the xterm-256 palette, depth 1 is the 16 colours every console has. */
+
+int prism_ansi256(int r, int g, int b);   /* 0-255 index into the xterm palette */
+int prism_ansi16(int r, int g, int b);    /* 0-15, the classic console palette  */
+int prism_ansi_bright(int index);         /* 1 for the 8 "bright" ANSI colours   */
+
 /* --------------------------------------------------------------- sha256
 
    Used by the updater to verify a download against the SHA256SUMS asset the
